@@ -1,0 +1,75 @@
+# yaml-language-server: $schema=./schemas/compose-spec.json
+#
+# 智能旅行规划助手 - Ollama 本地 LLM
+#
+# 启动 Ollama:
+#   docker compose up -d ollama
+#
+# 首次拉取模型（只需执行一次）:
+#   docker compose --profile init run --rm ollama-pull
+#   或在宿主机: ollama pull qwen3:8b
+#
+# 验证服务:
+#   curl http://localhost:11434/api/tags
+#
+# 后端 server/.env 对接 Ollama（与百炼云端是两套配置）:
+#   LLM_BASE_URL=http://localhost:11434/v1
+#   LLM_API_KEY=ollama
+#   LLM_MODEL_ID=<与 OLLAMA_MODEL 一致，须为 Ollama 库中存在的 tag>
+#   LLM_TIMEOUT=300
+#
+# 若 .env 使用百炼云端（如 qwen3.6-flash + dashscope URL），则无需启动本 compose。
+#
+# 拉取模型时可指定（须为 ollama.com 库中存在的名称，≠ 百炼模型名）:
+#   OLLAMA_MODEL=qwen3:8b docker compose --profile init run --rm ollama-pull
+
+name: trip-planner
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: trip-planner-ollama
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      # 控制内存中同时加载的模型数量
+      OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-1}
+      # 并发请求数（旅行规划单次 LLM 调用，1~2 即可）
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}
+    restart: unless-stopped
+    # Windows Docker Desktop + NVIDIA：用 gpus（deploy 在非 Swarm 下常不生效）
+    gpus: all
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+  # 一次性拉取模型（profile: init，避免每次 up 都 pull）
+  ollama-pull:
+    profiles: ["init"]
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      # 本地 Ollama 模型 tag，与百炼 qwen3.6-flash 不是同一个名字
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:8b}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        echo "Pulling model: $${OLLAMA_MODEL:-qwen3:8b}"
+        ollama pull "$${OLLAMA_MODEL:-qwen3:8b}"
+        echo "Done."
+    restart: "no"
+
+volumes:
+  ollama_data:
+    name: trip-planner-ollama-data

@@ -1,0 +1,72 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://local/trip-planner/compose-spec.json",
+  "title": "Docker Compose Specification (local subset)",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "name": { "type": "string" },
+    "services": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "image": { "type": "string" },
+          "container_name": { "type": "string" },
+          "profiles": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "ports": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "volumes": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "environment": {
+            "oneOf": [
+              { "type": "object", "additionalProperties": { "type": "string" } },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          },
+          "depends_on": {
+            "oneOf": [
+              { "type": "array", "items": { "type": "string" } },
+              { "type": "object", "additionalProperties": true }
+            ]
+          },
+          "entrypoint": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "restart": { "type": "string" },
+          "healthcheck": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "deploy": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "volumes": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "null" },
+          { "type": "object", "additionalProperties": true }
+        ]
+      }
+    },
+    "networks": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "required": ["services"]
+}

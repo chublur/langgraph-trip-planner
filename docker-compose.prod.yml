@@ -1,0 +1,83 @@
+# 生产/服务器一键编排（项目根目录执行）
+#
+# 1. 复制并填写环境变量:
+#    cp server/.env.example server/.env
+#
+# 2. 云端 LLM（推荐，无需 GPU）:
+#    docker compose -f docker-compose.prod.yml up -d --build
+#
+# 3. 本地 Ollama（需 NVIDIA GPU + nvidia-container-toolkit）:
+#    docker compose -f docker-compose.prod.yml --profile ollama up -d --build
+#    并在 server/.env 中设置:
+#      LLM_BASE_URL=http://ollama:11434/v1
+#      LLM_API_KEY=ollama
+#      LLM_MODEL_ID=qwen3:8b
+#
+# 访问: http://localhost （Web 界面） / http://localhost:8000/docs （API 文档）
+
+name: trip-planner-prod
+
+services:
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: trip-planner-server
+    env_file:
+      - ./server/.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8000
+      # Compose 内访问 Ollama 时用服务名，勿写 localhost
+      # LLM_BASE_URL: http://ollama:11434/v1
+      CORS_ORIGINS: http://localhost,http://127.0.0.1
+    ports:
+      - "${SERVER_PORT:-8000}:8000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+        VITE_BAIDU_MAP_AK: ${VITE_BAIDU_MAP_AK:-}
+    container_name: trip-planner-web
+    ports:
+      - "${WEB_PORT:-80}:80"
+    depends_on:
+      server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # 可选：本地 LLM（与 server/docker-compose.yml 中 ollama 配置一致）
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    container_name: trip-planner-ollama
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-1}
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}
+    restart: unless-stopped
+    gpus: all
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+volumes:
+  ollama_data:
+    name: trip-planner-ollama-data
